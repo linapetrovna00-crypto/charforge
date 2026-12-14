@@ -44,10 +44,9 @@ object Generator {
     )
 
     fun resolveRace(fields: Map<String, String>, customRaces: List<RaceDef>): RaceDef {
-        val raceName = fields["race"] ?: return raceDefs(customRaces).first()
-        return raceDefs(customRaces).firstOrNull { it.name == raceName }
-            ?: customRaces.firstOrNull { it.name == raceName }
-            ?: raceDefs(customRaces).first()
+        val all = raceDefs(customRaces)
+        val raceName = fields["race"] ?: return all.first()
+        return all.firstOrNull { it.name == raceName } ?: all.first()
     }
 
     fun resolveRegion(fields: Map<String, String>): RegionDef {

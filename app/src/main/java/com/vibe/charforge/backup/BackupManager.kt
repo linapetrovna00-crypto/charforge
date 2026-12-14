@@ -3,6 +3,7 @@ package com.vibe.charforge.backup
 import android.content.Context
 import com.vibe.charforge.data.CharacterRecord
 import com.vibe.charforge.data.CustomRaceRecord
+import com.vibe.charforge.data.HistoryRecord
 import com.vibe.charforge.data.Repository
 import com.vibe.charforge.export.ImageStore
 import kotlinx.serialization.Serializable
@@ -17,12 +18,13 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 @Serializable
-data class BackupMeta(val version: Int = 1, val createdAt: Long)
+data class BackupMeta(val version: Int = 1, val createdAt: Long = 0)
 
 @Serializable
 data class BackupData(
     val characters: List<CharacterBackup> = emptyList(),
-    val customRaces: List<CustomRaceRecord> = emptyList()
+    val customRaces: List<CustomRaceRecord> = emptyList(),
+    val history: List<HistoryRecord> = emptyList()
 )
 
 @Serializable
@@ -43,6 +45,20 @@ object BackupManager {
 
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
+    private val safeImageName = Regex("^[A-Za-z0-9._-]+$")
+
+    private fun isSafeEntryName(name: String): Boolean {
+        if (name.contains("\\") || name.contains("\u0000")) return false
+        val normalized = name.replace('\\\\', '/')
+        if (normalized.startsWith("/") || normalized.contains("../") || normalized == "..") return false
+        if (normalized == "meta.json" || normalized == "data.json") return true
+        if (normalized.startsWith("images/")) {
+            val fileName = normalized.removePrefix("images/")
+            return fileName.isNotEmpty() && safeImageName.matches(fileName)
+        }
+        return false
+    }
+
     suspend fun create(context: Context): File {
         val characters = Repository.characters.all().map {
             CharacterBackup(
@@ -51,7 +67,8 @@ object BackupManager {
             )
         }
         val races = Repository.customRaces.all()
-        val data = BackupData(characters, races)
+        val history = Repository.history.all()
+        val data = BackupData(characters, races, history)
 
         val dir = File(context.getExternalFilesDir(null) ?: context.filesDir, "backup")
         dir.mkdirs()
@@ -60,7 +77,7 @@ object BackupManager {
 
         ZipOutputStream(file.outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("meta.json"))
-            zip.write(json.encodeToString(BackupMeta()).toByteArray(Charsets.UTF_8))
+            zip.write(json.encodeToString(BackupMeta(createdAt = System.currentTimeMillis())).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
             zip.putNextEntry(ZipEntry("data.json"))
             zip.write(json.encodeToString(data).toByteArray(Charsets.UTF_8))
@@ -76,47 +93,71 @@ object BackupManager {
     }
 
     suspend fun restore(context: Context, archive: File, replaceExisting: Boolean): Result<Int> {
+        var zip: ZipFile? = null
         return try {
-            val zip = ZipFile(archive)
-            val dataEntry = zip.getEntry("data.json") ?: run {
-                zip.close(); return Result.failure(IllegalArgumentException("Файл не является резервной копией приложения"))
+            zip = ZipFile(archive)
+            val unsafe = zip.entries().toList().map { it.name }.filterNot { isSafeEntryName(it) }
+            if (unsafe.isNotEmpty()) {
+                return Result.failure(IllegalArgumentException("Архив содержит недопустимые пути: ${unsafe.take(3)}"))
             }
-            val data = json.decodeFromString<BackupData>(zip.getInputStream(dataEntry).readBytes().toString(Charsets.UTF_8))
+            val dataEntry = zip.getEntry("data.json")
+                ?: return Result.failure(IllegalArgumentException("Файл не является резервной копией приложения"))
+            val data = try {
+                json.decodeFromString<BackupData>(zip.getInputStream(dataEntry).readBytes().toString(Charsets.UTF_8))
+            } catch (e: Exception) {
+                return Result.failure(IllegalArgumentException("Данные копии повреждены или имеют неверный формат", e))
+            }
 
-            if (replaceExisting) {
-                val existing = Repository.characters.all()
-                for (record in existing) ImageStore.deleteIn(context, record.imagePath)
-                Repository.characters.clear()
+            val restoredImageNames = mutableMapOf<String, String>()
+            for (cb in data.characters) {
+                if (cb.imageFileName == null) continue
+                val entry = zip.getEntry("images/${cb.imageFileName}") ?: continue
+                val target = File(ImageStore.imageDir(context), cb.imageFileName)
+                zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+                restoredImageNames[cb.imageFileName] = cb.imageFileName
             }
+
+            val oldImages = if (replaceExisting) {
+                Repository.characters.all().mapNotNull { it.imagePath }.toSet()
+            } else emptySet()
 
             var restored = 0
-            for (cb in data.characters) {
-                var imageFileName: String? = null
-                if (cb.imageFileName != null) {
-                    val entry = zip.getEntry("images/${cb.imageFileName}")
-                    if (entry != null) {
-                        val target = File(ImageStore.imageDir(context), cb.imageFileName)
-                        zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
-                        imageFileName = cb.imageFileName
-                    }
+            Repository.withTransaction {
+                if (replaceExisting) {
+                    Repository.characters.clear()
+                    Repository.customRaces.clear()
+                    Repository.history.clear()
                 }
-                Repository.characters.insert(
-                    CharacterRecord(
-                        name = cb.name, race = cb.race, fieldsJson = cb.fieldsJson,
-                        imagePath = imageFileName, folder = cb.folder, tags = cb.tags,
-                        favorite = cb.favorite, extendedPsych = cb.extendedPsych,
-                        createdAt = cb.createdAt, updatedAt = cb.updatedAt
+                for (cb in data.characters) {
+                    Repository.characters.insert(
+                        CharacterRecord(
+                            name = cb.name, race = cb.race, fieldsJson = cb.fieldsJson,
+                            imagePath = restoredImageNames[cb.imageFileName], folder = cb.folder,
+                            tags = cb.tags, favorite = cb.favorite, extendedPsych = cb.extendedPsych,
+                            createdAt = cb.createdAt, updatedAt = cb.updatedAt
+                        )
                     )
-                )
-                restored++
+                    restored++
+                }
+                for (race in data.customRaces) {
+                    Repository.customRaces.insert(race.copy(id = 0))
+                }
+                for (h in data.history) {
+                    Repository.history.insert(h.copy(id = 0))
+                }
+                Repository.history.trim()
             }
-            for (race in data.customRaces) {
-                Repository.customRaces.insert(race.copy(id = 0))
+
+            if (replaceExisting) {
+                for (name in oldImages) {
+                    if (!restoredImageNames.containsKey(name)) ImageStore.deleteIn(context, name)
+                }
             }
-            zip.close()
             Result.success(restored)
         } catch (e: Exception) {
             Result.failure(e)
+        } finally {
+            try { zip?.close() } catch (_: Exception) {}
         }
     }
 }

@@ -11,6 +11,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.withTransaction
 import com.vibe.charforge.generator.RaceDef
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
@@ -42,6 +43,7 @@ data class CharacterRecord(
     }
 }
 
+@Serializable
 @Entity(tableName = "history")
 data class HistoryRecord(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -130,6 +132,9 @@ interface HistoryDao {
     @Query("SELECT * FROM history WHERE id = :id")
     suspend fun byId(id: Long): HistoryRecord?
 
+    @Query("SELECT * FROM history ORDER BY createdAt DESC")
+    suspend fun all(): List<HistoryRecord>
+
     @Delete
     suspend fun delete(record: HistoryRecord)
 
@@ -144,6 +149,9 @@ interface CustomRaceDao {
 
     @Query("SELECT * FROM custom_races")
     suspend fun all(): List<CustomRaceRecord>
+
+    @Query("DELETE FROM custom_races")
+    suspend fun clear()
 
     @Insert
     suspend fun insert(record: CustomRaceRecord): Long
@@ -174,7 +182,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "charforge.db"
-                ).fallbackToDestructiveMigration().build().also { instance = it }
+                ).fallbackToDestructiveMigrationOnDowngrade().build().also { instance = it }
             }
     }
 }
@@ -190,4 +198,6 @@ object Repository {
 
     suspend fun allRaces(): List<RaceDef> =
         com.vibe.charforge.generator.Library.raceDefs(db.customRaceDao().all().map { it.toRaceDef() })
+
+    suspend fun <R> withTransaction(block: suspend () -> R): R = db.withTransaction { block() }
 }

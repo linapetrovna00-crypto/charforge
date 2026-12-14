@@ -56,9 +56,8 @@
 
 Проект — стандартный Gradle (Kotlin DSL). Откройте папку в Android Studio или
 среде сборки с поддержкой Android (проверьте, что ваша среда поддерживает
-Kotlin + Android SDK; AGP 8.5, JDK 17, minSdk 26, targetSdk 34). Wrapper-jar не
-включён — при необходимости выполните `gradle wrapper` или дайте студии создать его.
-Сборка: `./gradlew :app:assembleDebug`.
+Kotlin + Android SDK; AGP 8.5, JDK 17, minSdk 26, targetSdk 34). Gradle Wrapper
+(gradlew, wrapper-jar 8.7) включён в репозиторий. Сборка: `./gradlew :app:assembleDebug`.
 
 ## Примечания
 
