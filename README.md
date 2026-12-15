@@ -36,7 +36,13 @@ Kotlin 1.9.24, Jetpack Compose (BOM 2024.06.00), Room 2.6.1 (KSP), AGP 8.5.2, mi
 
 ## Gradle Wrapper
 
-В репозитории есть `gradlew`, `gradlew.bat` и `gradle/wrapper/gradle-wrapper.properties` (Gradle 8.7). Бинарный `gradle-wrapper.jar` не включён: среда публикации не поддерживает бинарные файлы. Один раз выполните `gradle wrapper --gradle-version 8.7` или просто откройте проект в Android Studio — jar будет создан автоматически.
+В репозитории есть `gradlew`, `gradlew.bat` и `gradle/wrapper/gradle-wrapper.properties` (Gradle 8.7). Бинарный `gradle-wrapper.jar` получить тремя способами:
+
+1. **Автоматически (рекомендуется):** откройте вкладку **Actions** репозитория, запустите workflow **Generate Gradle Wrapper** — он выполнит `gradle wrapper --gradle-version 8.7` и закоммитит `gradle/wrapper/gradle-wrapper.jar`.
+2. **Локально:** выполните в папке проекта `gradle wrapper --gradle-version 8.7` и закоммитьте появившийся jar.
+3. **Вручную:** скачайте jar со страницы https://github.com/gradle/gradle/raw/v8.7.0/gradle/wrapper/gradle-wrapper.jar и загрузите его в `gradle/wrapper/` через веб-интерфейс GitHub (Add file → Upload files).
+
+Без jar скрипты `gradlew` сообщат об этом и подскажут команду.
 
 ## Совместимость версий
 
