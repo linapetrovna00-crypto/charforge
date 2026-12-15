@@ -7,10 +7,10 @@ import com.ksirion.app.domain.world.World
 /**
  * Взвешенный генератор персонажей (ТЗ «Пункт 2», «Пункт 4»).
  * - местные расы встречаются чаще;
- * - возраст не выходит за продолжительность жизни расы;
+ * - возраст смещён к зрелым годам и не выходит за продолжительность жизни расы;
  * - при сходстве >= 0.5 с одним из последних пяти сохранённых делается вторая попытка.
  */
-class CharacterGenerator(private val random: RandomSource = RandomSource()) {
+open class CharacterGenerator(private val random: RandomSource = RandomSource()) {
 
     companion object {
         private const val MAX_ATTEMPTS = 2
@@ -31,7 +31,8 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
         return candidate
     }
 
-    private fun generateOnce(context: EncounterContext): KsirionCharacter {
+    /** Одна попытка генерации. open/internal — чтобы тесты могли подменять результат. */
+    internal open fun generateOnce(context: EncounterContext): KsirionCharacter {
         val region = World.regionById(context.regionId)
         val weights = World.raceWeights.getValue(region.id)
         val race = RacesData.byId(random.weighted(weights))
@@ -46,7 +47,7 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
         val profession = random.choice(professions)
         val personality = rollPersonality()
         val hobbies = random.choice(hobbiesList)
-        val marital = rollMarital(age)
+        val marital = rollMarital(age, gender)
         val skills = random.choice(skillsList)
         val preferences = random.choice(preferencesList)
 
@@ -85,13 +86,15 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
     }
 
     /**
-     * Возраст по формуле ТЗ: смещение растёт квадратично, поэтому персонажи
-     * чаще бывают зрелыми; результат не выходит за диапазон жизни расы.
+     * Возраст: случайная доля d преобразуется в w = 1 - d*d, что смещает
+     * результат к верхней половине диапазона жизни — зрелые персонажи
+     * встречаются заметно чаще молодых (ТЗ «Пункт 2» п.2).
      */
     private fun rollAge(lifespan: IntRange): Int {
         val maturityAge = lifespan.first
         val span = lifespan.last - lifespan.first
-        val offset = (random.nextDouble().let { d -> d * d * span }).toInt()
+        val d = random.nextDouble()
+        val offset = ((1 - d * d) * span).toInt()
         return (maturityAge + offset).coerceIn(maturityAge, lifespan.last)
     }
 
@@ -210,7 +213,7 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
             listOf("чуть заострённые уши", "черты двух кровей", "мягкая улыбка")
         ),
         "goliath" to RaceFeatures(
-            listOf("серо-серая кожа", "кожа цвета гранита", "светло-серая кожа"),
+            listOf("кожа цвета гранита", "светло-серая кожа", "серая кожа"),
             listOf("лысина с тёмными пятнами", "чёрные волосы", "выбритая голова"),
             listOf("тёмно-карие", "серые"),
             listOf("огромный, под два метра", "могучий"),
@@ -255,9 +258,21 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
         return "Темперамент — $temperament. Сильные стороны: $trait."
     }
 
-    private fun rollMarital(age: Int): String =
-        if (age < 25) random.choice(listOf("не женат", "не замужем"))
-        else random.choice(maritalStates)
+    /**
+     * Семейное положение разделяется по полу и зависит от возраста:
+     * молодые персонажи не бывают женаты/замужем или вдовцами.
+     */
+    private fun rollMarital(age: Int, gender: String): String = when {
+        age < 25 && gender == "мужской" -> random.choice(youngMaleMarital)
+        age < 25 -> random.choice(youngFemaleMarital)
+        gender == "мужской" -> random.choice(maleMarital)
+        else -> random.choice(femaleMarital)
+    }
+
+    private val youngMaleMarital = listOf("холост", "помолвлен")
+    private val youngFemaleMarital = listOf("не замужем", "помолвлена")
+    private val maleMarital = listOf("женат", "холост", "вдовец", "помолвлен")
+    private val femaleMarital = listOf("замужем", "не замужем", "вдова", "помолвлена")
 
     private val professions = listOf(
         "кузнец", "гончар", "пекарь", "ткачиха", "сторож", "пастух", "рыбак",
@@ -292,10 +307,6 @@ class CharacterGenerator(private val random: RandomSource = RandomSource()) {
         "резьба по дереву", "пение у костра", "рыбалка на рассвете", "выращивание трав",
         "коллекционирование камней", "рассказывание историй", "игра на свирели",
         "вязание", "кулинарные эксперименты", "наблюдение за птицами"
-    )
-
-    private val maritalStates = listOf(
-        "женат", "замужем", "холост", "не замужем", "вдовец", "вдова", "помолвлен", "помолвлена"
     )
 
     private val skillsList = listOf(
