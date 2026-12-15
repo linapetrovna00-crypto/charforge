@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Ksirion" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#1B2A21</item>
+    </style>
+</resources>
