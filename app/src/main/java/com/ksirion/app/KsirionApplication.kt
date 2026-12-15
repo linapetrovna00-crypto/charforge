@@ -47,10 +47,9 @@ class KsirionApplication : Application() {
             storyDao = database.storyDao()
         )
 
-        // Настройки Груннара влияют на путешествия: частота встреч и тон мира.
+        // Настройки Груннара применяются к путешествиям при каждом старте.
         val grunnar = settings.read()
-        TravelEngine.encounterFrequency = grunnar.encounterFrequency
-        TravelEngine.worldTone = grunnar.worldTone
+        TravelEngine.applyGrunnar(grunnar.worldTone, grunnar.encounterFrequency)
 
         appScope.launch {
             runCatching { backupManager.runDailyBackupIfNeeded() }

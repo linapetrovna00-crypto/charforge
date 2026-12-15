@@ -31,6 +31,15 @@ class TravelEngine(private val random: java.util.Random = java.util.Random()) {
         var encounterFrequency: Int = 3 // 1 = редко, 5 = очень часто
         /** Тон мира из «Груннара»: спокойный / обычный / суровый. */
         var worldTone: String = "обычный"
+
+        /**
+         * Единая точка применения настроек Груннара: вызывается при старте
+         * приложения и сразу после восстановления резервной копии.
+         */
+        fun applyGrunnar(worldTone: String, encounterFrequency: Int) {
+            Companion.worldTone = worldTone
+            Companion.encounterFrequency = encounterFrequency.coerceIn(1, 5)
+        }
     }
 
     private val routes: List<TravelRoute> by lazy {
