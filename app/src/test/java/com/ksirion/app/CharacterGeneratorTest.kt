@@ -2,9 +2,12 @@ package com.ksirion.app
 
 import com.ksirion.app.domain.generator.CharacterGenerator
 import com.ksirion.app.domain.generator.EncounterContext
+import com.ksirion.app.domain.generator.KsirionCharacter
+import com.ksirion.app.domain.generator.RandomSource
 import com.ksirion.app.domain.races.RacesData
 import org.junit.Assert.*
 import org.junit.Test
+import kotlin.random.Random
 
 class CharacterGeneratorTest {
 
@@ -38,6 +41,55 @@ class CharacterGeneratorTest {
     }
 
     @Test
+    fun `распределение возраста смещено к зрелым годам`() {
+        var upperHalf = 0
+        var lowerDecile = 0
+        val total = 500
+        repeat(total) {
+            val c = generator.generate(context, emptyList())
+            val race = RacesData.byId(c.raceId)
+            val span = race.lifespanYears.last - race.lifespanYears.first
+            if (c.age >= race.lifespanYears.first + span / 2) upperHalf++
+            if (c.age < race.lifespanYears.first + 0.1 * span) lowerDecile++
+        }
+        assertTrue("Ожидалось более 55% зрелых персонажей, получено ${upperHalf * 100 / total}%",
+            upperHalf * 100 / total > 55)
+        assertTrue("Ожидалось менее 20% совсем молодых персонажей, получено ${lowerDecile * 100 / total}%",
+            lowerDecile * 100 / total < 20)
+    }
+
+    @Test
+    fun `семейное положение соответствует полу и возрасту`() {
+        val maleAll = setOf("женат", "холост", "вдовец", "помолвлен")
+        val femaleAll = setOf("замужем", "не замужем", "вдова", "помолвлена")
+        val youngMale = setOf("холост", "помолвлен")
+        val youngFemale = setOf("не замужем", "помолвлена")
+        var sawMale = false
+        var sawFemale = false
+        var sawYoung = false
+        repeat(300) {
+            val c = generator.generate(context, emptyList())
+            if (c.gender == "мужской") {
+                sawMale = true
+                assertTrue("${c.maritalStatus} недопустимо для мужчины", c.maritalStatus in maleAll)
+                if (c.age < 25) {
+                    sawYoung = true
+                    assertTrue(c.maritalStatus in youngMale)
+                }
+            } else {
+                sawFemale = true
+                assertTrue("${c.maritalStatus} недопустимо для женщины", c.maritalStatus in femaleAll)
+                if (c.age < 25) {
+                    sawYoung = true
+                    assertTrue(c.maritalStatus in youngFemale)
+                }
+            }
+        }
+        assertTrue("Должны встречаться оба пола", sawMale && sawFemale)
+        assertTrue("Должны встречаться молодые персонажи", sawYoung)
+    }
+
+    @Test
     fun `у персонажа ровно одна способность из списка расы`() {
         repeat(30) {
             val c = generator.generate(context, emptyList())
@@ -58,14 +110,55 @@ class CharacterGeneratorTest {
     }
 
     @Test
-    fun `генератор учитывает сохранённых персонажей - две попытки`() {
-        val first = generator.generate(context, emptyList())
-        val second = generator.generate(context, listOf(first))
-        val identical = first.fullName == second.fullName &&
-            first.profession == second.profession &&
-            first.personality == second.personality
-        assertFalse(identical)
+    fun `генератор детерминирован при фиксированном зерне`() {
+        val a = CharacterGenerator(RandomSource(Random(42))).generate(context, emptyList())
+        val b = CharacterGenerator(RandomSource(Random(42))).generate(context, emptyList())
+        assertEquals(a, b)
     }
+
+    @Test
+    fun `при сходстве делается вторая попытка генерации`() {
+        // Подменный генератор: первая попытка даёт персонажа, похожего на сохранённого,
+        // вторая — другого. Детерминировано, без опоры на случайные совпадения.
+        val saved = fixedCharacter(3, "кузнец")
+        val firstAttempt = fixedCharacter(1, "кузнец")     // совпадает с сохранённым
+        val secondAttempt = fixedCharacter(2, "гончар")    // отличается профессией
+        val gen = object : CharacterGenerator() {
+            private var calls = 0
+            override fun generateOnce(context: EncounterContext): KsirionCharacter {
+                calls++
+                return if (calls == 1) firstAttempt else secondAttempt
+            }
+        }
+        val result = gen.generate(context, listOf(saved))
+        assertEquals(secondAttempt, result)
+    }
+
+    @Test
+    fun `одна попытка не запускается повторно без похожести`() {
+        val saved = fixedCharacter(3, "травница")
+        val distinct = fixedCharacter(1, "кузнец")
+        var calls = 0
+        val gen = object : CharacterGenerator() {
+            override fun generateOnce(context: EncounterContext): KsirionCharacter {
+                calls++
+                return distinct
+            }
+        }
+        val result = gen.generate(context, listOf(saved))
+        assertEquals(distinct, result)
+        assertEquals(1, calls)
+    }
+
+    private fun fixedCharacter(id: Long, profession: String) = KsirionCharacter(
+        id, "Иван", "Кузнецов", "мужской", 40, "human", "Люди", "Зелёные Поля",
+        "высокий, светлая кожа, русые волосы, зелёные глаза",
+        "льняная рубаха и жилет, потёртые сапоги", profession,
+        "Темперамент — флегматик. Сильные стороны: трудолюбие.",
+        "резьба по дереву", "женат", "кузнечное дело", "чай",
+        com.ksirion.app.domain.races.CharacterAbility("Упорство духа", true, false, 5, ""),
+        regionId = "greenfields", placeDescription = "у дороги"
+    )
 
     @Test
     fun `навыки не содержат магии`() {

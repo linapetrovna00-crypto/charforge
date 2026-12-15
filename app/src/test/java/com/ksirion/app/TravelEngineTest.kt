@@ -2,6 +2,7 @@ package com.ksirion.app
 
 import com.ksirion.app.domain.travel.Season
 import com.ksirion.app.domain.travel.TravelEngine
+import com.ksirion.app.domain.travel.TravelEvent
 import com.ksirion.app.domain.travel.Weather
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,8 +26,9 @@ class TravelEngineTest {
 
     @Test
     fun `события включают встречи находки и спокойные отрезки`() {
+        TravelEngine.applyGrunnar("обычный", 3)
         val kinds = mutableSetOf<String>()
-        repeat(200) {
+        repeat(300) {
             kinds.add(engine.nextEvent("greenfields", Weather.СОЛНЦЕ).javaClass.simpleName)
         }
         assertTrue(kinds.contains("CharacterMeeting"))
@@ -39,5 +41,36 @@ class TravelEngineTest {
             val w = engine.rollWeather("ironpeaks", Season.ЗИМА)
             assertTrue(w in Weather.values())
         }
+    }
+
+    @Test
+    fun `настройки Груннара применяются к движку`() {
+        TravelEngine.applyGrunnar("суровый", 9)
+        assertEquals("суровый", TravelEngine.worldTone)
+        assertEquals(5, TravelEngine.encounterFrequency) // 9 приводится к максимуму 5
+
+        TravelEngine.applyGrunnar("спокойный", 1)
+        assertEquals("спокойный", TravelEngine.worldTone)
+        assertEquals(1, TravelEngine.encounterFrequency)
+        TravelEngine.applyGrunnar("обычный", 3)
+    }
+
+    @Test
+    fun `суровый тон мира чаще приводит к происшествиям`() {
+        TravelEngine.applyGrunnar("спокойный", 0.coerceIn(1, 5))
+        TravelEngine.encounterFrequency = 0 // исключаем встречи из выборки
+        var calmIncidents = 0
+        repeat(1000) {
+            if (engine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) calmIncidents++
+        }
+        TravelEngine.applyGrunnar("суровый", 5)
+        TravelEngine.encounterFrequency = 0
+        var harshIncidents = 0
+        repeat(1000) {
+            if (engine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) harshIncidents++
+        }
+        TravelEngine.applyGrunnar("обычный", 3)
+        assertTrue("Суровый мир: $harshIncidents происшествий, спокойный: $calmIncidents",
+            harshIncidents > calmIncidents)
     }
 }
