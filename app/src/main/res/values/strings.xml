@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ксирион</string>
+    <string name="home_title">Ксирион</string>
+    <string name="travel">Путешествие</string>
+    <string name="map">Карта</string>
+    <string name="dialogue">Диалог</string>
+    <string name="encounters">Встречи</string>
+    <string name="stories">Истории</string>
+    <string name="settings">Настройки Груннара</string>
+    <string name="generate_character">Создать персонажа</string>
+    <string name="save">Сохранить</string>
+    <string name="backup_done">Ежедневная копия сохранена</string>
+</resources>
