@@ -13,12 +13,12 @@ object NarrativeBuilder {
         val abilityNote = if (character.ability.knownToSelf) {
             " ${character.firstName} знает о своём даре «${character.ability.name}»."
         } else {
-            " Сам ${character.firstName} пока не догадывается о даре «${character.ability.name}»."
+            " Сам(а) ${character.firstName} пока не догадывается о даре «${character.ability.name}»."
         }
-        return "$dateText, $placeDescription, герой встретил ${character.firstName} ${character.lastName}, " +
-            "${character.raceName.lowercase()}, ${character.profession}. " +
-            "${character.firstName} выглядел(а) так: ${character.appearance}. " +
-            "На нём(ней) было: ${character.clothing}.$abilityNote"
+        return "$dateText, $placeDescription, герой встретил ${character.firstName} ${character.lastName} — " +
+            "представителя расы «${character.raceName.lowercase()}», ${character.profession}. " +
+            "Внешность: ${character.appearance}. " +
+            "Одежда: ${character.clothing}.$abilityNote"
     }
 
     fun buildDialogueLog(replies: List<DialogueReply>): String =

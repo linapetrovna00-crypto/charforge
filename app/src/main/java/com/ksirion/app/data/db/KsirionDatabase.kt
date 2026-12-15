@@ -20,6 +20,12 @@ interface CharacterDao {
 
     @Query("SELECT COUNT(*) FROM characters")
     suspend fun count(): Int
+
+    @Query("DELETE FROM characters")
+    suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(characters: List<CharacterEntity>): List<Long>
 }
 
 @Dao
@@ -29,6 +35,12 @@ interface EncounterDao {
 
     @Query("SELECT * FROM encounters ORDER BY timestamp ASC")
     suspend fun snapshot(): List<EncounterEntity>
+
+    @Query("DELETE FROM encounters")
+    suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(encounters: List<EncounterEntity>): List<Long>
 }
 
 @Dao
@@ -38,6 +50,12 @@ interface StoryDao {
 
     @Query("SELECT * FROM stories ORDER BY timestamp DESC")
     suspend fun snapshot(): List<StoryEntity>
+
+    @Query("DELETE FROM stories")
+    suspend fun clear()
+
+    @Insert
+    suspend fun insertAll(stories: List<StoryEntity>): List<Long>
 }
 
 @Dao
@@ -47,6 +65,12 @@ interface ProgressDao {
 
     @Query("SELECT * FROM progress WHERE `key` = :key")
     suspend fun get(key: String): ProgressEntity?
+
+    @Query("SELECT * FROM progress")
+    suspend fun all(): List<ProgressEntity>
+
+    @Query("DELETE FROM progress")
+    suspend fun clear()
 }
 
 @Database(

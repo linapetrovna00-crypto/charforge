@@ -15,23 +15,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ksirion.app.KsirionApplication
 import com.ksirion.app.core.settings.GrunnarSettings
+import kotlinx.coroutines.launch
 
-/** Настройки «Груннара» (ТЗ «Пункт 7»): тон мира и частота встреч. */
+/** Настройки «Груннара» (ТЗ «Пункт 7»): тон мира, частота встреч, копии и восстановление. */
 @Composable
 fun SettingsScreen(
     app: KsirionApplication,
     onBack: () -> Unit,
-    onFrequencyChanged: (Int) -> Unit
+    onSettingsChanged: (GrunnarSettings) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     val current = remember { app.settings.read() }
     var worldTone by remember { mutableStateOf(current.worldTone) }
     var frequency by remember { mutableFloatStateOf(current.encounterFrequency.toFloat()) }
+    var status by remember { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState()),
@@ -55,9 +59,36 @@ fun SettingsScreen(
         Button(onClick = {
             val settings = GrunnarSettings(worldTone, frequency.toInt())
             app.settings.save(settings)
-            onFrequencyChanged(settings.encounterFrequency)
-            onBack()
-        }) { Text("Сохранить") }
+            onSettingsChanged(settings)
+            status = "Настройки сохранены"
+        }) { Text("Сохранить настройки") }
+
+        Text("Резервные копии", fontSize = 18.sp)
+        Button(onClick = {
+            scope.launch {
+                val file = app.errorHandler.persistent("Не удалось создать копию") {
+                    app.backupManager.createBackup()
+                }
+                status = if (file != null) "Копия создана: ${file?.name}" else "Не удалось создать копию"
+            }
+        }) { Text("Создать копию сейчас") }
+
+        Button(onClick = {
+            scope.launch {
+                val latest = app.backupManager.listBackups().firstOrNull()
+                if (latest == null) {
+                    status = "Копий пока нет"
+                } else {
+                    val restored = app.errorHandler.persistent("Не удалось восстановить копию") {
+                        app.backupManager.restoreFrom(latest)
+                    }
+                    status = if (restored != null) "Восстановлено записей: $restored" else "Восстановление не удалось"
+                }
+            }
+        }) { Text("Восстановить последнюю копию") }
+
+        if (status.isNotBlank()) Text(status, fontSize = 13.sp)
+
         Button(onClick = onBack) { Text("Назад") }
     }
 }

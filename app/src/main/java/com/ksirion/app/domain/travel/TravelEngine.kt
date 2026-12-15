@@ -29,6 +29,8 @@ class TravelEngine(private val random: java.util.Random = java.util.Random()) {
     companion object {
         /** Насколько часто встречаются персонажи (настраивается в «Груннаре»). */
         var encounterFrequency: Int = 3 // 1 = редко, 5 = очень часто
+        /** Тон мира из «Груннара»: спокойный / обычный / суровый. */
+        var worldTone: String = "обычный"
     }
 
     private val routes: List<TravelRoute> by lazy {
@@ -62,18 +64,27 @@ class TravelEngine(private val random: java.util.Random = java.util.Random()) {
             else -> // весна
                 listOf(Weather.СОЛНЦЕ, Weather.ДОЖДЬ, Weather.ВЕТЕР, Weather.ТУМАН)
         }
-        return table[random.nextInt(table.size)]
+        val weather = table[random.nextInt(table.size)]
+        // Суровый тон мира Груннара делает ненастье вероятнее.
+        return if (worldTone == "суровый" && weather == Weather.СОЛНЦЕ && random.nextInt(3) == 0) {
+            if (region.climate == "холодный") Weather.СНЕГОПАД else Weather.ГРОЗА
+        } else weather
     }
 
     fun nextEvent(regionId: String, weather: Weather): TravelEvent {
         val roll = random.nextInt(10)
+        val incidentRoll = when (worldTone) {
+            "суровый" -> listOf(6, 7, 8)
+            "спокойный" -> listOf(7)
+            else -> listOf(7, 8)
+        }
         return when {
             roll < encounterFrequency -> TravelEvent.CharacterMeeting
             weather == Weather.ГРОЗА -> TravelEvent.WeatherEvent(weather, "Раскалывается гром, дорожники торопятся укрыться.")
             weather == Weather.ТУМАН -> TravelEvent.WeatherEvent(weather, "Туман ложится на тропы так густо, что путники теряют счёт шагам.")
-            roll == 6 -> TravelEvent.Finding(findings[random.nextInt(findings.size)])
-            roll == 7 -> TravelEvent.Incident(incidents[random.nextInt(incidents.size)])
-            roll == 8 -> TravelEvent.RestStop(restStops[random.nextInt(restStops.size)])
+            roll in incidentRoll.take(1) -> TravelEvent.Finding(findings[random.nextInt(findings.size)])
+            roll in incidentRoll.drop(1) -> TravelEvent.Incident(incidents[random.nextInt(incidents.size)])
+            roll == 9 && worldTone != "суровый" -> TravelEvent.RestStop(restStops[random.nextInt(restStops.size)])
             else -> TravelEvent.QuietStretch
         }
     }

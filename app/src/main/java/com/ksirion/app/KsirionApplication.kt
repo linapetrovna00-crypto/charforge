@@ -40,15 +40,17 @@ class KsirionApplication : Application() {
             .build()
         settings = AppSettings(this)
         errorHandler = ErrorHandler()
-        backupManager = BackupManager(this, database)
+        backupManager = BackupManager(this, database, settings)
         journalService = JournalService(
             characterDao = database.characterDao(),
             encounterDao = database.encounterDao(),
             storyDao = database.storyDao()
         )
 
-        // Настройки Груннара влияют на частоту встреч в путешествиях.
-        TravelEngine.encounterFrequency = settings.read().encounterFrequency
+        // Настройки Груннара влияют на путешествия: частота встреч и тон мира.
+        val grunnar = settings.read()
+        TravelEngine.encounterFrequency = grunnar.encounterFrequency
+        TravelEngine.worldTone = grunnar.worldTone
 
         appScope.launch {
             runCatching { backupManager.runDailyBackupIfNeeded() }

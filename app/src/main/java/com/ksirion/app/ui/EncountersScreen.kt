@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ksirion.app.KsirionApplication
-import com.ksirion.app.core.error.Severity
 import com.ksirion.app.data.db.EncounterEntity
 
 /** Список прошлых встреч героя (ТЗ «Пункт 6»). */

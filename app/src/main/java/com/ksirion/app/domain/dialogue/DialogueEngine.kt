@@ -59,7 +59,8 @@ class DialogueEngine {
         return when {
             topic.id == "greeting" -> DialogueReply(character.firstName, openingLine(character), 0, 1)
             topic.id == "farewell" -> DialogueReply(character.firstName, farewellLine(mood, relationship))
-            topic.personal && openness <= 0 -> DialogueReply(
+            // Условие полностью совпадает с availableTopics: тема недоступна — персонаж уклоняется.
+            topic.personal && (openness + relationship + mood) < 1 -> DialogueReply(
                 character.firstName,
                 withholdLine(),
                 moodShift = -1,
@@ -119,5 +120,5 @@ class DialogueEngine {
         else "«Удачи в дороге.»"
 
     private fun withholdLine(): String =
-        "«Прости, я бы предпочёл об этом не говорить.»"
+        "«Прости, я бы предпочёл(ла) об этом не говорить.»"
 }

@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ksirion.app.KsirionApplication
-import com.ksirion.app.core.error.Severity
 import com.ksirion.app.domain.generator.CharacterGenerator
 import com.ksirion.app.domain.generator.EncounterContext
 import com.ksirion.app.domain.generator.KsirionCharacter

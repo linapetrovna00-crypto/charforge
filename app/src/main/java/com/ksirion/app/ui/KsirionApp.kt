@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ksirion.app.KsirionApplication
-import com.ksirion.app.core.error.Severity
 import com.ksirion.app.domain.generator.KsirionCharacter
 import com.ksirion.app.domain.travel.Season
 import com.ksirion.app.domain.travel.TravelEngine
@@ -53,7 +52,10 @@ fun KsirionApp(app: KsirionApplication) {
         is Screen.Settings -> SettingsScreen(
             app = app,
             onBack = { screen = Screen.Home },
-            onFrequencyChanged = { freq -> TravelEngine.encounterFrequency = freq }
+            onSettingsChanged = { settings ->
+                TravelEngine.encounterFrequency = settings.encounterFrequency
+                TravelEngine.worldTone = settings.worldTone
+            }
         )
     }
 }
