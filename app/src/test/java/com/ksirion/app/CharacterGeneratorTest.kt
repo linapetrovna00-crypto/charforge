@@ -11,6 +11,9 @@ import kotlin.random.Random
 
 class CharacterGeneratorTest {
 
+    // Фиксированное зерно: детерминированные проверки вместо «голой» случайности.
+    private val seed = 20261215L
+    private fun seeded() = CharacterGenerator(RandomSource(Random(seed)))
     private val generator = CharacterGenerator()
     private val context = EncounterContext("silverwood", "на лесной тропе")
 
@@ -42,11 +45,15 @@ class CharacterGeneratorTest {
 
     @Test
     fun `распределение возраста смещено к зрелым годам`() {
+        // Теория для w = 1 - d^2: ~71% персонажей старше середины диапазона,
+        // ~5% моложе нижней десятой части. Пороги 55% и 20% взяты с большим запасом,
+        // зерно фиксировано, поэтому тест детерминирован.
+        val gen = seeded()
         var upperHalf = 0
         var lowerDecile = 0
         val total = 500
         repeat(total) {
-            val c = generator.generate(context, emptyList())
+            val c = gen.generate(context, emptyList())
             val race = RacesData.byId(c.raceId)
             val span = race.lifespanYears.last - race.lifespanYears.first
             if (c.age >= race.lifespanYears.first + span / 2) upperHalf++
@@ -60,6 +67,7 @@ class CharacterGeneratorTest {
 
     @Test
     fun `семейное положение соответствует полу и возрасту`() {
+        val gen = seeded()
         val maleAll = setOf("женат", "холост", "вдовец", "помолвлен")
         val femaleAll = setOf("замужем", "не замужем", "вдова", "помолвлена")
         val youngMale = setOf("холост", "помолвлен")
@@ -68,7 +76,7 @@ class CharacterGeneratorTest {
         var sawFemale = false
         var sawYoung = false
         repeat(300) {
-            val c = generator.generate(context, emptyList())
+            val c = gen.generate(context, emptyList())
             if (c.gender == "мужской") {
                 sawMale = true
                 assertTrue("${c.maritalStatus} недопустимо для мужчины", c.maritalStatus in maleAll)
@@ -100,9 +108,12 @@ class CharacterGeneratorTest {
 
     @Test
     fun `местные расы встречаются чаще в лесном регионе`() {
+        // Вес эльфа 9 против веса гнома 1; на 200 бросках при фиксированном зерне
+        // перевес эльфов детерминирован и устойчив (теория: ~56 эльфов против ~6 гномов).
+        val gen = seeded()
         val counts = mutableMapOf<String, Int>()
         repeat(200) {
-            val c = generator.generate(context, emptyList())
+            val c = gen.generate(context, emptyList())
             counts[c.raceId] = (counts[c.raceId] ?: 0) + 1
         }
         assertTrue("Эльфы должны преобладать в Серебряном Лесу",
@@ -170,11 +181,14 @@ class CharacterGeneratorTest {
 
     @Test
     fun `внешность отражает расу и пол`() {
+        // Фиксированное зерно: результат детерминирован. Борода у мужчин-гномов
+        // гарантирована конструкцией генератора, у женщин исключена.
+        val gen = seeded()
         val mine = EncounterContext("ironpeaks", "у рудника")
         var maleDwarfBeard = false
         var femaleNoBeard = true
         repeat(200) {
-            val c = generator.generate(mine, emptyList())
+            val c = gen.generate(mine, emptyList())
             if (c.raceId == "dwarf" && c.gender == "мужской") {
                 maleDwarfBeard = maleDwarfBeard || c.appearance.contains("борода")
             }
@@ -188,10 +202,13 @@ class CharacterGeneratorTest {
 
     @Test
     fun `расовые особенности попадают во внешность`() {
+        // В Серебряном Лесу вес эльфа 9 из 32; на 100 бросках с фиксированным
+        // зерном хотя бы один эльф выпадает с вероятностью, практически равной 1.
+        val gen = seeded()
         val forest = EncounterContext("silverwood", "на тропе")
         var elfTrait = false
         repeat(100) {
-            val c = generator.generate(forest, emptyList())
+            val c = gen.generate(forest, emptyList())
             if (c.raceId == "elf") elfTrait = elfTrait || c.appearance.contains("остроконечные уши")
         }
         assertTrue(elfTrait)

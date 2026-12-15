@@ -9,7 +9,8 @@ import org.junit.Test
 
 class TravelEngineTest {
 
-    private val engine = TravelEngine()
+    // Фиксированное зерно java.util.Random: проверки детерминированы.
+    private val engine = TravelEngine(java.util.Random(20261215))
 
     @Test
     fun `маршрут возможен только между соседними территориями`() {
@@ -33,6 +34,7 @@ class TravelEngineTest {
         }
         assertTrue(kinds.contains("CharacterMeeting"))
         assertTrue(kinds.contains("QuietStretch"))
+        TravelEngine.applyGrunnar("обычный", 3)
     }
 
     @Test
@@ -57,17 +59,22 @@ class TravelEngineTest {
 
     @Test
     fun `суровый тон мира чаще приводит к происшествиям`() {
-        TravelEngine.applyGrunnar("спокойный", 0.coerceIn(1, 5))
+        // Теория: при спокойном тоне происшествие на броске ~10% (roll == 7),
+        // при суровом ~20% (roll 6 и 8). Порог — строгое неравенство, зерно общее,
+        // поэтому сравнение детерминировано и устойчиво.
+        TravelEngine.applyGrunnar("спокойный", 5)
         TravelEngine.encounterFrequency = 0 // исключаем встречи из выборки
+        val calmEngine = TravelEngine(java.util.Random(20261215))
         var calmIncidents = 0
         repeat(1000) {
-            if (engine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) calmIncidents++
+            if (calmEngine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) calmIncidents++
         }
+        val harshEngine = TravelEngine(java.util.Random(20261215))
         TravelEngine.applyGrunnar("суровый", 5)
         TravelEngine.encounterFrequency = 0
         var harshIncidents = 0
         repeat(1000) {
-            if (engine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) harshIncidents++
+            if (harshEngine.nextEvent("greenfields", Weather.СОЛНЦЕ) is TravelEvent.Incident) harshIncidents++
         }
         TravelEngine.applyGrunnar("обычный", 3)
         assertTrue("Суровый мир: $harshIncidents происшествий, спокойный: $calmIncidents",
