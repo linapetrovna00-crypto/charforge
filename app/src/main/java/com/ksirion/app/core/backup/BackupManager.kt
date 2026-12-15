@@ -1,7 +1,9 @@
 package com.ksirion.app.core.backup
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.ksirion.app.core.settings.AppSettings
+import com.ksirion.app.core.settings.GrunnarSettings
 import com.ksirion.app.data.db.CharacterEntity
 import com.ksirion.app.data.db.EncounterEntity
 import com.ksirion.app.data.db.KsirionDatabase
@@ -18,13 +20,25 @@ import java.util.Locale
  * Ежедневный бэкап базы и настроек в JSON-файл (ТЗ «Пункт 7»).
  * Копия содержит ВСЕ данные проекта: персонажей (все характеристики),
  * встречи, истории, прогресс и настройки «Груннара».
- * Восстановление: restoreFrom(file) очищает таблицы и возвращает данные из копии.
+ *
+ * Восстановление безопасно: файл сначала полностью разбирается и
+ * проверяется, затем данные заменяются в одной транзакции Room — при любой
+ * ошибке исходная база остаётся нетронутой.
  */
 class BackupManager(
     private val context: Context,
     private val database: KsirionDatabase,
     private val settings: AppSettings
 ) {
+
+    /** Разобранная и проверенная копия: готовые строки для вставки. */
+    data class BackupContent(
+        val characters: List<CharacterEntity>,
+        val encounters: List<EncounterEntity>,
+        val stories: List<StoryEntity>,
+        val progress: List<ProgressEntity>,
+        val grunnar: GrunnarSettings
+    )
 
     companion object {
         const val MAX_COPIES = 7
@@ -57,107 +71,150 @@ class BackupManager(
             ?.sortedByDescending { it.name } ?: emptyList()
 
     /**
-     * Восстановление из копии: очищает таблицы и возвращает персонажей,
-     * встречи, истории, прогресс и настройки. Возвращает число восстановленных записей.
+     * Безопасное восстановление: 1) файл полностью разбирается и проверяется
+     * без изменения базы; 2) данные заменяются в одной транзакции — при
+     * ошибке база откатывается к исходному состоянию; 3) настройки Груннара
+     * сохраняются и возвращаются вызывающему коду для немедленного применения.
+     * Возвращает число восстановленных записей.
      */
     suspend fun restoreFrom(file: File): Int {
-        val root = JSONObject(file.readText())
-        require(root.optInt("version", 0) >= 1) { "Неизвестный формат копии" }
-
-        database.characterDao().clear()
-        database.encounterDao().clear()
-        database.storyDao().clear()
-        database.progressDao().clear()
-
+        val content = parseBackup(file.readText())
         var count = 0
+        withTransaction(database) {
+            database.characterDao().clear()
+            database.encounterDao().clear()
+            database.storyDao().clear()
+            database.progressDao().clear()
 
-        val characters = root.optJSONArray("characters") ?: JSONArray()
-        val characterRows = mutableListOf<CharacterEntity>()
-        for (i in 0 until characters.length()) {
-            val o = characters.getJSONObject(i)
-            characterRows += CharacterEntity(
-                id = o.getLong("id"),
-                firstName = o.getString("firstName"),
-                lastName = o.getString("lastName"),
-                gender = o.getString("gender"),
-                age = o.getInt("age"),
-                raceId = o.getString("raceId"),
-                raceName = o.getString("raceName"),
-                birthplace = o.getString("birthplace"),
-                appearance = o.getString("appearance"),
-                clothing = o.getString("clothing"),
-                profession = o.getString("profession"),
-                personality = o.getString("personality"),
-                habitsAndHobbies = o.getString("habitsAndHobbies"),
-                maritalStatus = o.getString("maritalStatus"),
-                skills = o.getString("skills"),
-                preferences = o.getString("preferences"),
-                abilityName = o.getString("abilityName"),
-                abilityKnownToSelf = o.getBoolean("abilityKnownToSelf"),
-                abilityCanDevelop = o.getBoolean("abilityCanDevelop"),
-                abilityEaseOfUse = o.getInt("abilityEaseOfUse"),
-                abilityManifestation = o.getString("abilityManifestation"),
-                createdAt = o.optLong("createdAt", 0L)
-            )
+            if (content.characters.isNotEmpty()) database.characterDao().insertAll(content.characters)
+            if (content.encounters.isNotEmpty()) database.encounterDao().insertAll(content.encounters)
+            if (content.stories.isNotEmpty()) database.storyDao().insertAll(content.stories)
+            content.progress.forEach { database.progressDao().upsert(it) }
+            count = content.characters.size + content.encounters.size + content.stories.size
         }
-        if (characterRows.isNotEmpty()) database.characterDao().insertAll(characterRows)
-        count += characterRows.size
-
-        // Карта старых id встреч не нужна: встречи ссылаются на персонажа по id.
-        val idMap = characterRows.associate { it.id to it.id }
-
-        val encounters = root.optJSONArray("encounters") ?: JSONArray()
-        val encounterRows = mutableListOf<EncounterEntity>()
-        for (i in 0 until encounters.length()) {
-            val o = encounters.getJSONObject(i)
-            encounterRows += EncounterEntity(
-                id = o.getLong("id"),
-                characterId = idMap[o.getLong("characterId")] ?: 0L,
-                regionId = o.getString("regionId"),
-                placeDescription = o.getString("placeDescription"),
-                timeOfDay = o.getString("timeOfDay"),
-                season = o.getString("season"),
-                narrative = o.getString("narrative"),
-                dialogueLog = o.getString("dialogueLog"),
-                timestamp = o.getLong("timestamp")
-            )
-        }
-        if (encounterRows.isNotEmpty()) database.encounterDao().insertAll(encounterRows)
-        count += encounterRows.size
-
-        val stories = root.optJSONArray("stories") ?: JSONArray()
-        val storyRows = mutableListOf<StoryEntity>()
-        for (i in 0 until stories.length()) {
-            val o = stories.getJSONObject(i)
-            storyRows += StoryEntity(
-                id = o.getLong("id"),
-                encounterId = o.getLong("encounterId"),
-                title = o.getString("title"),
-                body = o.getString("body"),
-                timestamp = o.getLong("timestamp")
-            )
-        }
-        if (storyRows.isNotEmpty()) database.storyDao().insertAll(storyRows)
-        count += storyRows.size
-
-        val progress = root.optJSONArray("progress") ?: JSONArray()
-        for (i in 0 until progress.length()) {
-            val o = progress.getJSONObject(i)
-            database.progressDao().upsert(ProgressEntity(o.getString("key"), o.getString("value")))
-        }
-
-        // Настройки Груннара.
-        root.optJSONObject("settings")?.let { s ->
-            settings.save(
-                com.ksirion.app.core.settings.GrunnarSettings(
-                    worldTone = s.optString("worldTone", "спокойный"),
-                    encounterFrequency = s.optInt("encounterFrequency", 3)
-                )
-            )
-        }
-
+        settings.save(content.grunnar)
         return count
     }
+
+    // ---------- Разбор и проверка копии (не меняет базу) ----------
+
+    internal fun parseBackup(json: String): BackupContent {
+        val root = try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Файл копии не является корректным JSON", e)
+        }
+        require(root.optInt("version", 0) >= 1) { "Неизвестный или слишком старый формат копии" }
+
+        val characters = mutableListOf<CharacterEntity>()
+        val charactersArray = reqArray(root, "characters")
+        for (i in 0 until charactersArray.length()) {
+            val o = charactersArray.getJSONObject(i)
+            characters += CharacterEntity(
+                id = reqLong(o, "id"),
+                firstName = reqString(o, "firstName"),
+                lastName = reqString(o, "lastName"),
+                gender = reqString(o, "gender"),
+                age = reqInt(o, "age"),
+                raceId = reqString(o, "raceId"),
+                raceName = reqString(o, "raceName"),
+                birthplace = reqString(o, "birthplace"),
+                appearance = reqString(o, "appearance"),
+                clothing = reqString(o, "clothing"),
+                profession = reqString(o, "profession"),
+                personality = reqString(o, "personality"),
+                habitsAndHobbies = reqString(o, "habitsAndHobbies"),
+                maritalStatus = reqString(o, "maritalStatus"),
+                skills = reqString(o, "skills"),
+                preferences = reqString(o, "preferences"),
+                abilityName = reqString(o, "abilityName"),
+                abilityKnownToSelf = reqBool(o, "abilityKnownToSelf"),
+                abilityCanDevelop = reqBool(o, "abilityCanDevelop"),
+                abilityEaseOfUse = reqInt(o, "abilityEaseOfUse"),
+                abilityManifestation = reqString(o, "abilityManifestation"),
+                createdAt = reqLong(o, "createdAt")
+            )
+        }
+
+        val encounters = mutableListOf<EncounterEntity>()
+        val encountersArray = reqArray(root, "encounters")
+        val characterIds = characters.map { it.id }.toSet()
+        for (i in 0 until encountersArray.length()) {
+            val o = encountersArray.getJSONObject(i)
+            val characterId = reqLong(o, "characterId")
+            require(characterIds.contains(characterId) || characterId == 0L) {
+                "Встреча $i ссылается на отсутствующего персонажа $characterId"
+            }
+            encounters += EncounterEntity(
+                id = reqLong(o, "id"),
+                characterId = characterId,
+                regionId = reqString(o, "regionId"),
+                placeDescription = reqString(o, "placeDescription"),
+                timeOfDay = reqString(o, "timeOfDay"),
+                season = reqString(o, "season"),
+                narrative = reqString(o, "narrative"),
+                dialogueLog = reqString(o, "dialogueLog"),
+                timestamp = reqLong(o, "timestamp")
+            )
+        }
+
+        val stories = mutableListOf<StoryEntity>()
+        val storiesArray = reqArray(root, "stories")
+        for (i in 0 until storiesArray.length()) {
+            val o = storiesArray.getJSONObject(i)
+            stories += StoryEntity(
+                id = reqLong(o, "id"),
+                encounterId = reqLong(o, "encounterId"),
+                title = reqString(o, "title"),
+                body = reqString(o, "body"),
+                timestamp = reqLong(o, "timestamp")
+            )
+        }
+
+        val progress = mutableListOf<ProgressEntity>()
+        val progressArray = reqArray(root, "progress")
+        for (i in 0 until progressArray.length()) {
+            val o = progressArray.getJSONObject(i)
+            progress += ProgressEntity(reqString(o, "key"), reqString(o, "value"))
+        }
+
+        val settingsJson = root.optJSONObject("settings")
+            ?: throw IllegalArgumentException("В копии отсутствуют настройки Груннара")
+        val grunnar = GrunnarSettings(
+            worldTone = reqString(settingsJson, "worldTone"),
+            encounterFrequency = reqInt(settingsJson, "encounterFrequency")
+        )
+        require(grunnar.encounterFrequency in 1..5) { "Недопустимая частота встреч: ${grunnar.encounterFrequency}" }
+
+        return BackupContent(characters, encounters, stories, progress, grunnar)
+    }
+
+    private fun reqArray(root: JSONObject, key: String): JSONArray {
+        require(root.has(key) && root.get(key) is JSONArray) { "В копии отсутствует массив $key" }
+        return root.getJSONArray(key)
+    }
+
+    private fun reqString(o: JSONObject, key: String): String {
+        require(o.has(key) && !o.isNull(key)) { "Отсутствует поле $key" }
+        return o.getString(key)
+    }
+
+    private fun reqLong(o: JSONObject, key: String): Long {
+        require(o.has(key) && !o.isNull(key)) { "Отсутствует поле $key" }
+        return o.getLong(key)
+    }
+
+    private fun reqInt(o: JSONObject, key: String): Int {
+        require(o.has(key) && !o.isNull(key)) { "Отсутствует поле $key" }
+        return o.getInt(key)
+    }
+
+    private fun reqBool(o: JSONObject, key: String): Boolean {
+        require(o.has(key) && !o.isNull(key)) { "Отсутствует поле $key" }
+        return o.getBoolean(key)
+    }
+
+    // ---------- Создание копии ----------
 
     private suspend fun buildJson(now: Long): String {
         val characters = JSONArray()
