@@ -2,7 +2,6 @@ package com.ksirion.app
 
 import com.ksirion.app.domain.generator.CharacterGenerator
 import com.ksirion.app.domain.generator.EncounterContext
-import com.ksirion.app.domain.generator.KsirionCharacter
 import com.ksirion.app.domain.races.RacesData
 import org.junit.Assert.*
 import org.junit.Test
@@ -74,5 +73,34 @@ class CharacterGeneratorTest {
             val c = generator.generate(context, emptyList())
             assertFalse(c.skills.contains("маг", ignoreCase = true))
         }
+    }
+
+    @Test
+    fun `внешность отражает расу и пол`() {
+        val mine = EncounterContext("ironpeaks", "у рудника")
+        var maleDwarfBeard = false
+        var femaleNoBeard = true
+        repeat(200) {
+            val c = generator.generate(mine, emptyList())
+            if (c.raceId == "dwarf" && c.gender == "мужской") {
+                maleDwarfBeard = maleDwarfBeard || c.appearance.contains("борода")
+            }
+            if (c.gender == "женский") {
+                femaleNoBeard = femaleNoBeard && !c.appearance.contains("борода")
+            }
+        }
+        assertTrue("Мужчины-гномы должны носить бороду", maleDwarfBeard)
+        assertTrue("У женских персонажей бороды быть не должно", femaleNoBeard)
+    }
+
+    @Test
+    fun `расовые особенности попадают во внешность`() {
+        val forest = EncounterContext("silverwood", "на тропе")
+        var elfTrait = false
+        repeat(100) {
+            val c = generator.generate(forest, emptyList())
+            if (c.raceId == "elf") elfTrait = elfTrait || c.appearance.contains("остроконечные уши")
+        }
+        assertTrue(elfTrait)
     }
 }

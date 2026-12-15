@@ -27,14 +27,21 @@ class SimilarityCheckerTest {
     ) = KsirionCharacter(
         id, "Иван", "Иванов", gender, 30, raceId, raceId, birthplace, appearance,
         clothing, profession, personality, hobbies, marital, skills, prefs,
-        CharacterAbility(ability, true, false, 5, ""), "", "", emptySet()
+        CharacterAbility(ability, true, false, 5, ""), regionId = "", placeDescription = ""
     )
 
     @Test
     fun `учитываются только последние пять персонажей`() {
-        val old = (1L..20L).map { character(it, profession = "гончар") }
+        // Похожий профиль есть среди первых пятнадцати, но не среди последних пяти.
+        val similar = (1L..15L).map { character(it, profession = "гончар") }
+        val other = (16L..20L).map {
+            character(it, raceId = "elf", gender = "женский", profession = "травница",
+                birthplace = "Серебряный Лес", appearance = "стройная, фарфоровая кожа, серебристые волосы, изумрудные глаза",
+                clothing = "лесной наряд", personality = "сангвиник, любознательность", hobbies = "пение",
+                marital = "помолвлена", skills = "стрельба из лука", prefs = "ягодный морс", ability = "Обострённые чувства")
+        }
         val candidate = character(100, profession = "гончар")
-        assertFalse(checker.isTooSimilar(candidate, old))
+        assertFalse(checker.isTooSimilar(candidate, similar + other))
     }
 
     @Test

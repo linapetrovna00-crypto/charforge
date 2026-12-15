@@ -14,7 +14,7 @@ class DialogueEngineTest {
         0, "Илона", "Тихая Роща", "женский", 120, "elf", "Эльфы", "Серебряный Лес",
         "внешность", "одежда", "травница", personality, "увлечения", "не замужем",
         "знание трав", "чай",
-        CharacterAbility("Обострённые чувства", true, false, 7, ""), "", "", emptySet()
+        CharacterAbility("Обострённые чувства", true, false, 7, ""), regionId = "", placeDescription = ""
     )
 
     @Test
@@ -39,6 +39,20 @@ class DialogueEngineTest {
         val closed = character("Темперамент — меланхолик. Недостатки: мнительность.")
         val topics = engine.availableTopics(closed, mood = -1, relationship = -1)
         assertTrue(topics.none { it.personal })
+    }
+
+    @Test
+    fun `условия availableTopics и respond совпадают`() {
+        val neutral = character("Темперамент — холерик.")
+        val family = engine.topics.first { it.id == "family" }
+        val available = engine.availableTopics(neutral, mood = 1, relationship = 0)
+        assertTrue(available.any { it.personal })
+        val reply = engine.respond(neutral, family, mood = 1, relationship = 0)
+        assertEquals("maritalStatus", reply.revealedKey)
+        val unavailable = engine.availableTopics(neutral, mood = -1, relationship = -1)
+        assertTrue(unavailable.none { it.personal })
+        val refusal = engine.respond(neutral, family, mood = -1, relationship = -1)
+        assertNull(refusal.revealedKey)
     }
 
     @Test

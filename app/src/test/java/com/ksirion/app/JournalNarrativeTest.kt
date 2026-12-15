@@ -13,7 +13,7 @@ class JournalNarrativeTest {
         0, "Элизия", "Серебролист", "женский", 180, "elf", "Эльфы", "Серебряный Лес",
         "внешность", "одежда", "сборщица ягод", "характер", "привычки", "не замужем",
         "навыки", "предпочтения",
-        CharacterAbility("Обострённые чувства", true, false, 7, ""), "", "", emptySet()
+        CharacterAbility("Обострённые чувства", true, false, 7, ""), regionId = "", placeDescription = ""
     )
 
     @Test
